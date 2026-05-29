@@ -14,8 +14,118 @@ fn variant_array(structure: Structure) -> TokenStream {
         .collect::<Vec<_>>();
     let count = variants.len();
     quote! {
+        impl ::const_enum_traits::VariantArray for #t {
+            fn variant_array() -> &'static [Self] {
+                const { Self::variant_array() }
+            }
+        }
         impl #t {
-            pub const VARIANTS: [Self; #count] = [#(#variants),*];
+            pub const fn variant_array()-> &'static [Self; #count] {
+                &[#(#variants),*]
+            }
+        }
+    }
+}
+
+fn variant_minmax_raw(structure: Structure) -> TokenStream {
+    let t = &structure.ast().ident;
+    let Some(attr) = structure.ast().attrs.iter().find(|attr| {
+        attr.path()
+            .get_ident()
+            .is_some_and(|ident| ident.to_string() == "repr")
+    }) else {
+        return quote! {compile_error!("VariantMinMaxRaw: repr must be a numeric primitive type")};
+    };
+    let Ok(primitive) = attr.parse_args::<Ident>() else {
+        return quote! {compile_error!("VariantMinMaxRaw: repr must be a numeric primitive type")};
+    };
+    quote! {
+        impl #t where #t: ::const_enum_traits::VariantArray + ::const_enum_traits::RawEnum {
+            pub const MIN_RAW: #primitive = {
+                let variants = Self::variant_array();
+                let mut i = 1;
+                let mut min = 0;
+                while i < variants.len() {
+                    if variants[i].into_raw() < variants[min].into_raw() {
+                        min = i;
+                    }
+                    i += 1;
+                }
+                variants[min].into_raw()
+            };
+            pub const MAX_RAW: #primitive = {
+                let variants = Self::variant_array();
+                let mut i = 1;
+                let mut max = 0;
+                while i < variants.len() {
+                    if variants[i].into_raw() > variants[max].into_raw() {
+                        max = i;
+                    }
+                    i += 1;
+                }
+                variants[max].into_raw()
+            };
+        }
+    }
+}
+
+fn variant_minmax_str(structure: Structure) -> TokenStream {
+    let t = &structure.ast().ident;
+
+    quote! {
+        impl #t where #t: ::const_enum_traits::VariantArray + ::const_enum_traits::StrEnum {
+            const fn str_cmp(lhs: &str, rhs: &str) -> ::std::cmp::Ordering {
+                use ::std::cmp::Ordering::*;
+                let (lhs, rhs) = (lhs.as_bytes(), rhs.as_bytes());
+                let len = if lhs.len() <= rhs.len() {
+                    lhs.len()
+                } else {
+                    rhs.len()
+                };
+                let mut i = 0;
+                while i < len && lhs[i] == rhs[i] {
+                    i += 1;
+                }
+                if i == len {
+                    if lhs.len() < rhs.len() {
+                        Less
+                    } else if lhs.len() > rhs.len() {
+                        Greater
+                    } else {
+                        Equal
+                    }
+                } else if lhs[i] < rhs[i] {
+                    Less
+                } else if lhs[i] > rhs[i] {
+                    Greater
+                } else {
+                    Equal
+                }
+            }
+            pub const MIN_STR: &'static str = {
+                let variants = Self::variant_array();
+                let mut i = 1;
+                let mut min = 0;
+                while i < variants.len() {
+                    if matches!(Self::str_cmp(variants[i].into_str(), variants[min].into_str()), ::std::cmp::Ordering::Less) {
+                        min = i;
+                    }
+                    i += 1;
+                }
+                variants[min].into_str()
+            };
+            pub const MAX_STR: &'static str = {
+                let variants = Self::variant_array();
+                let mut i = 1;
+                let mut max = 0;
+                while i < variants.len() {
+                    if matches!(Self::str_cmp(variants[i].into_str(), variants[max].into_str()), ::std::cmp::Ordering::Greater) {
+                        max = i;
+                    }
+                    i += 1;
+                }
+                variants[max].into_str()
+            };
         }
     }
 }
@@ -32,7 +142,6 @@ fn raw_enum(structure: Structure) -> TokenStream {
     let Ok(primitive) = attr.parse_args::<Ident>() else {
         return quote! {compile_error!("RawEnum: repr must be a numeric primitive type")};
     };
-
     let variant_consts = structure
         .variants()
         .iter()
@@ -64,8 +173,19 @@ fn raw_enum(structure: Structure) -> TokenStream {
             }
         })
         .collect::<Vec<_>>();
-
     quote! {
+        impl ::const_enum_traits::RawEnum for #t {
+            type Raw = #primitive;
+            fn into_raw(self) -> Self::Raw {
+                Self::into_raw(self)
+            }
+            fn from_raw(raw: Self::Raw) -> Self {
+                Self::from_raw(raw)
+            }
+            fn try_from_raw(raw: Self::Raw) -> Option<Self> {
+                Self::try_from_raw(raw)
+            }
+        }
         impl #t {
             #(#variant_consts)*
             #[inline]
@@ -94,7 +214,6 @@ fn raw_enum(structure: Structure) -> TokenStream {
 
 fn str_enum(structure: Structure) -> TokenStream {
     let t = &structure.ast().ident;
-
     let variant_consts = structure
         .variants()
         .iter()
@@ -137,8 +256,18 @@ fn str_enum(structure: Structure) -> TokenStream {
             }
         })
         .collect::<Vec<_>>();
-
     quote! {
+        impl ::const_enum_traits::StrEnum for #t {
+            fn into_str(self) -> &'static str {
+                Self::into_str(self)
+            }
+            fn from_str(str: &'static str) -> Self {
+                Self::from_str(str)
+            }
+            fn try_from_str(str: &'static str) -> Option<Self> {
+                Self::try_from_str(str)
+            }
+        }
         impl #t {
             #(#variant_consts)*
             #[inline]
@@ -182,5 +311,7 @@ fn str_enum(structure: Structure) -> TokenStream {
 }
 
 decl_derive!([VariantArray] => variant_array);
+decl_derive!([VariantMinMaxRaw] => variant_minmax_raw);
+decl_derive!([VariantMinMaxStr] => variant_minmax_str);
 decl_derive!([RawEnum] => raw_enum);
 decl_derive!([StrEnum] => str_enum);
