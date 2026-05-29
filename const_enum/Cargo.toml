@@ -4,5 +4,4 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
-const-enum-traits = { path = "../const_enum_traits" }
 const-enum-derive = { path = "../const_enum_derive" }

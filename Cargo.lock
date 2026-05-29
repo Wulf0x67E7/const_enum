@@ -7,23 +7,17 @@ name = "const-enum"
 version = "0.1.0"
 dependencies = [
  "const-enum-derive",
- "const-enum-traits",
 ]
 
 [[package]]
 name = "const-enum-derive"
 version = "0.1.0"
 dependencies = [
- "const-enum-traits",
  "proc-macro2",
  "quote",
  "syn",
  "synstructure",
 ]
-
-[[package]]
-name = "const-enum-traits"
-version = "0.1.0"
 
 [[package]]
 name = "proc-macro2"

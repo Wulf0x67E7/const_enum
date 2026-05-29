@@ -14,7 +14,7 @@ fn variant_array(structure: Structure) -> TokenStream {
         .collect::<Vec<_>>();
     let count = variants.len();
     quote! {
-        impl ::const_enum_traits::VariantArray for #t {
+        impl ::const_enum::VariantArray for #t {
             fn variant_array() -> &'static [Self] {
                 const { Self::variant_array() }
             }
@@ -40,7 +40,7 @@ fn variant_minmax_raw(structure: Structure) -> TokenStream {
         return quote! {compile_error!("VariantMinMaxRaw: repr must be a numeric primitive type")};
     };
     quote! {
-        impl #t where #t: ::const_enum_traits::VariantArray + ::const_enum_traits::RawEnum {
+        impl #t where #t: ::const_enum::VariantArray + ::const_enum::RawEnum {
             pub const MIN_RAW: #primitive = {
                 let variants = Self::variant_array();
                 let mut i = 1;
@@ -73,7 +73,7 @@ fn variant_minmax_str(structure: Structure) -> TokenStream {
     let t = &structure.ast().ident;
 
     quote! {
-        impl #t where #t: ::const_enum_traits::VariantArray + ::const_enum_traits::StrEnum {
+        impl #t where #t: ::const_enum::VariantArray + ::const_enum::StrEnum {
             const fn str_cmp(lhs: &str, rhs: &str) -> ::std::cmp::Ordering {
                 use ::std::cmp::Ordering::*;
                 let (lhs, rhs) = (lhs.as_bytes(), rhs.as_bytes());
@@ -174,7 +174,7 @@ fn raw_enum(structure: Structure) -> TokenStream {
         })
         .collect::<Vec<_>>();
     quote! {
-        impl ::const_enum_traits::RawEnum for #t {
+        impl ::const_enum::RawEnum for #t {
             type Raw = #primitive;
             fn into_raw(self) -> Self::Raw {
                 Self::into_raw(self)
@@ -257,7 +257,7 @@ fn str_enum(structure: Structure) -> TokenStream {
         })
         .collect::<Vec<_>>();
     quote! {
-        impl ::const_enum_traits::StrEnum for #t {
+        impl ::const_enum::StrEnum for #t {
             fn into_str(self) -> &'static str {
                 Self::into_str(self)
             }
